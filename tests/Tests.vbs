@@ -347,5 +347,45 @@ AssertEqual "IsFourDigitYear 1e10", IsFourDigitYear("1e10"), False
 AssertEqual "IsFourDigitYear 99", IsFourDigitYear("99"), False
 AssertEqual "IsFourDigitYear empty", IsFourDigitYear(""), False
 
+' --- Several entries in one paste ---
+Dim entries, multiTags(3), i, multiDir, multiText
+multiDir = outDir & "\multi"
+If Not fso.FolderExists(multiDir) Then fso.CreateFolder multiDir
+multiText = ReadUtf8(fixturesDir & "\multi.bib")
+entries = SplitBibEntries(multiText)
+AssertEqual "multi count", UBound(entries) + 1, 4
+If UBound(entries) = 3 Then
+    For i = 0 To 3
+        x = BibTexToSourceXml(entries(i), multiTags(i))
+        AssertWellFormed "multi " & i, x
+        AssertNotContains "multi " & i, x, "DayAccessed"
+        WriteUtf8 multiDir & "\" & (i + 1) & ".xml", x
+        If i = 0 Then
+            AssertContains "multi 1", x, "<b:Pages>101-120</b:Pages>"
+            AssertContains "multi 1", x, "<b:DOI>10.9999/jag.1998.12.3.101</b:DOI>"
+            AssertContains "multi 1", x, "<b:URL>https://www.example.edu/~hartley/trees1998.pdf</b:URL>"
+            AssertNotContains "multi 1", x, "stray"
+        ElseIf i = 1 Then
+            AssertContains "multi 2", x, "<b:SourceType>Report</b:SourceType>"
+            AssertContains "multi 2", x, "<b:Corporate>National Water Authority</b:Corporate>"
+            AssertContains "multi 2", x, "<b:URL>https://www.example.gov/files/2021-11/Rainwater%20Handbook_Final.pdf</b:URL>"
+            AssertContains "multi 2", x, "<b:YearAccessed>2025</b:YearAccessed><b:MonthAccessed>August</b:MonthAccessed>"
+            AssertNotContains "multi 2", x, "stray"
+        ElseIf i = 2 Then
+            AssertContains "multi 3", x, "<b:Last>Okafor</b:Last><b:First>Chidi</b:First><b:Middle>B.</b:Middle>"
+            AssertContains "multi 3", x, "<b:Last>Lindqvist</b:Last><b:First>Maja</b:First><b:Middle>E.</b:Middle>"
+            AssertContains "multi 3", x, "<b:Title>Composting at scale: a systematic review</b:Title>"
+        End If
+    Next
+    AssertEqual "multi tags", multiTags(0) & "|" & multiTags(1) & "|" & multiTags(2) & "|" & multiTags(3), _
+                "hartley1998trees|nwa2021water|okafor2019review|hartley1998trees"
+End If
+
+' A single entry (with blank lines around it) is still one entry; nothing is no entry
+AssertEqual "single entry", UBound(SplitBibEntries(vbCrLf & ReadUtf8(fixturesDir & "\article.bib") & vbCrLf)) + 1, 1
+AssertEqual "no entry", UBound(SplitBibEntries("   ")) + 1, 0
+AssertEqual "only comment", UBound(SplitBibEntries("@comment{nothing}")) + 1, 0
+AssertEqual "LF line breaks", UBound(SplitBibEntries(Replace(multiText, vbCrLf, vbLf))) + 1, 4
+
 WScript.Echo passCount & " passed, " & failCount & " failed"
 WScript.Quit failCount

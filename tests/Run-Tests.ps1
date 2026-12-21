@@ -26,7 +26,8 @@ New-Item -ItemType Directory -Force $outDir | Out-Null
 
 # --- VBA -> VBScript ---
 $vba = [IO.File]::ReadAllText((Join-Path $root 'BibToWord.vba'))
-$vbs = [regex]::Replace($vba, '(?ms)^Private Sub CommandButton1_Click\(\).*?^End Sub[ \t]*\r?$', '')
+# Drop the procedures that need Word (the button handler, AddSource, InsertCitations)
+$vbs = [regex]::Replace($vba, '(?ms)^Private (Sub|Function) (CommandButton1_Click|AddSource|InsertCitations)\(.*?^End (Sub|Function)[ \t]*\r?$', '')
 $vbs = [regex]::Replace($vbs, '(?m)^\s*(Option Explicit|Attribute .*)\s*$', '')
 $vbs = [regex]::Replace($vbs, '(?m)\bDim (\w+)\(\)', 'Dim $1')
 $vbs = [regex]::Replace($vbs, '\s+As\s+(String|Long|Integer|Boolean|Variant|Date|Double|Object)\b', '')
@@ -99,7 +100,63 @@ if ($Word) {
         }
         $doc.Saved = $true
         $doc.Close()
+
+        # Several entries in one paste: the same Word calls as AddSource and InsertCitations in the
+        # macro, with the cursor in the middle of existing text and then in a footnote. Citations must
+        # come in the order of the entries, the cursor must end after them, and an entry that is
+        # already a source must only be cited again.
+        Write-Host '== Word test: several entries at the cursor =='
+        function Add-SourceLikeMacro($doc, $xml) {
+            $tag = ([regex]'<b:Tag>(.*?)</b:Tag>').Match($xml).Groups[1].Value
+            foreach ($s in $doc.Bibliography.Sources) { if ($s.Tag -eq $tag) { return $tag } }
+            $doc.Bibliography.Sources.Add($xml) | Out-Null
+            return $tag
+        }
+        function Insert-CitationsLikeMacro($app, $tags) {
+            $app.Selection.Collapse([ref]0)  # wdCollapseEnd
+            $pos = $app.Selection.Start
+            $before = $app.Selection.Range.StoryLength
+            for ($i = $tags.Count - 1; $i -ge 0; $i--) {
+                $t = $app.Selection.Range.Duplicate
+                $t.SetRange($pos, $pos)
+                $t.Fields.Add($t, 96, $tags[$i], $false) | Out-Null
+            }
+            $pos += $app.Selection.Range.StoryLength - $before
+            $app.Selection.SetRange($pos, $pos)
+        }
+        $doc = $app.Documents.Add()
+        $doc.Content.Text = 'Before  After'
+        $doc.Range(7, 7).Select()
+        $tags = @()
+        foreach ($file in Get-ChildItem (Join-Path $outDir 'multi') -Filter *.xml | Sort-Object { [int]$_.BaseName }) {
+            $tags += Add-SourceLikeMacro $doc ([IO.File]::ReadAllText($file.FullName, [Text.Encoding]::UTF8))
+        }
+        Insert-CitationsLikeMacro $app $tags
+        $app.Selection.TypeText('|')  # shows where the cursor ended
+        $doc.Fields.Update() | Out-Null
+        $codes = @($doc.Fields | ForEach-Object { ($_.Code.Text.Trim() -split '\s+')[1] })
+        $text = $doc.Content.Text.Trim()
+        Write-Host "     $text"
+        if (($codes -join '|') -ne ($tags -join '|')) { Write-Host "FAIL [multi] citations: $($codes -join ', ')"; $failed++ }
+        if ($doc.Bibliography.Sources.Count -ne 3) { Write-Host "FAIL [multi] expected 3 sources, got $($doc.Bibliography.Sources.Count)"; $failed++ }
+        if (-not ($text.StartsWith('Before (') -and $text.EndsWith(')| After'))) { Write-Host "FAIL [multi] citations or cursor not in place"; $failed++ }
+        if ($text -match 'Invalid source') { Write-Host "FAIL [multi] invalid citation"; $failed++ }
+
+        $note = $doc.Footnotes.Add($doc.Range(0, 0))
+        $note.Range.Text = 'See  here'
+        $r = $note.Range.Duplicate
+        $r.SetRange($note.Range.Start + 4, $note.Range.Start + 4)
+        $r.Select()
+        Insert-CitationsLikeMacro $app @($tags[1], $tags[2])
+        $app.Selection.TypeText('|')
+        $noteText = $doc.Footnotes.Item(1).Range.Text
+        Write-Host "     footnote: $noteText"
+        if ($noteText -notmatch '^See \(National Water Authority, 2021\)\(Okafor & Lindqvist, 2019\)\| here$') { Write-Host "FAIL [multi] footnote"; $failed++ }
+        $doc.Saved = $true
+        $doc.Close()
     } finally {
+        # Discard every test document first, so Quit never waits on a hidden "Save changes?" prompt
+        foreach ($d in @($app.Documents)) { $d.Saved = $true }
         $app.Quit()
         [Runtime.InteropServices.Marshal]::ReleaseComObject($app) | Out-Null
     }

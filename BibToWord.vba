@@ -23,43 +23,80 @@
 Private Sub CommandButton1_Click()
     Dim bibTag As String
     Dim xml As String
-    Dim existing As Object
-    Dim alreadyAdded As Boolean
+    Dim entries As Variant
+    Dim tags() As String
+    Dim i As Long
 
-    ' Convert the text field into Word source XML: a web address becomes a web site source,
-    ' anything else is read as a BibTeX entry
+    ' Convert the text field into Word sources: a web address becomes a web site source,
+    ' anything else is read as one or more BibTeX entries (e.g. a whole .bib file)
     If (IsWebAddress(xmlSource.Text)) Then
+        ReDim tags(0)
         xml = UrlToSourceXml(xmlSource.Text, Date, bibTag)
+        tags(0) = AddSource(xml, bibTag)
     Else
-        xml = BibTexToSourceXml(xmlSource.Text, bibTag)
+        entries = SplitBibEntries(xmlSource.Text)
+        If (UBound(entries) < 0) Then
+            MsgBox "No BibTeX entry or web address found.", vbExclamation
+            Exit Sub
+        End If
+        ReDim tags(UBound(entries))
+        For i = 0 To UBound(entries)
+            xml = BibTexToSourceXml(entries(i), bibTag)
+            tags(i) = AddSource(xml, bibTag)
+        Next
     End If
+
+    ' One citation per entry at the cursor, in the order of the entries
+    InsertCitations tags
+
+    ' Unload the form to close it
+    Unload Me
+End Sub
+
+
+' Adds a source to the active document's bibliography and returns the tag to cite.
+' If the source is already there (Word refuses a second source with the same tag), nothing new
+' is added and the tag of the source that is already in the document is returned.
+Private Function AddSource(ByVal xml As String, ByVal bibTag As String) As String
+    Dim existing As Object
 
     ' Output the generated XML for debugging purposes
     Debug.Print vbCrLf
     Debug.Print xml
 
-    ' Add the new bibliography source to the active document's bibliography, unless it is
-    ' already there (Word refuses a second source with the same tag); then nothing new is added
-    ' and the citation points to the source that is already in the document
-    alreadyAdded = False
     For Each existing In ActiveDocument.Bibliography.Sources
-        If (Not alreadyAdded) Then
-            If (IsSameSource(existing.Tag, existing.XML, bibTag, xml)) Then
-                alreadyAdded = True
-                bibTag = existing.Tag
-            End If
+        If (IsSameSource(existing.Tag, existing.XML, bibTag, xml)) Then
+            AddSource = existing.Tag
+            Exit Function
         End If
     Next
-    If (Not alreadyAdded) Then
-        ActiveDocument.Bibliography.Sources.Add xml
-    End If
+    ActiveDocument.Bibliography.Sources.Add xml
+    AddSource = bibTag
+End Function
 
-    ' Insert a citation field in the document using the bibTag
-    Selection.Fields.Add Selection.Range, _
-        wdFieldCitation, bibTag
 
-    ' Unload the form to close it
-    Unload Me
+' Inserts one citation per tag at the cursor, in order, and puts the cursor after them.
+' Word does not insert a field right after another field, so the citations are inserted at the
+' cursor from last to first: each new one goes in front of those already inserted.
+' Works in the main text as well as in footnotes, tables and text boxes.
+Private Sub InsertCitations(tags() As String)
+    Dim position As Long
+    Dim lengthBefore As Long
+    Dim target As Object
+    Dim i As Long
+
+    Selection.Collapse wdCollapseEnd
+    position = Selection.Start
+    lengthBefore = Selection.Range.StoryLength
+    For i = UBound(tags) To LBound(tags) Step -1
+        Set target = Selection.Range.Duplicate
+        target.SetRange position, position
+        target.Fields.Add target, wdFieldCitation, tags(i)
+    Next
+
+    ' Put the cursor right after the last citation
+    position = position + (Selection.Range.StoryLength - lengthBefore)
+    Selection.SetRange position, position
 End Sub
 
 
@@ -936,4 +973,50 @@ Private Function IsFourDigitYear(ByVal value As String) As Boolean
         If (InStr("0123456789", Mid(value, i, 1)) = 0) Then Exit Function
     Next
     IsFourDigitYear = True
+End Function
+
+
+' Splits pasted text into BibTeX entries: a new entry starts at each line beginning with @.
+' Blank lines and text between entries are ignored; @comment, @string and @preamble blocks are skipped.
+' Returns an array of entries (empty when there is none).
+Public Function SplitBibEntries(ByVal text As String) As Variant
+    Dim lines() As String
+    Dim line As Variant
+    Dim current As String
+    Dim joined As String
+    Dim marker As String
+
+    marker = Chr(30) ' separates the entries in joined; never part of BibTeX text
+    joined = ""
+    current = ""
+    lines = Split(Replace(Replace(text, vbCrLf, vbLf), vbCr, vbLf), vbLf)
+    For Each line In lines
+        If (Left(Trim(line), 1) = "@") Then
+            If (IsBibEntry(current)) Then joined = joined & marker & current
+            current = Trim(line)
+        ElseIf (current <> "") Then
+            current = current & vbCrLf & line
+        End If
+    Next
+    If (IsBibEntry(current)) Then joined = joined & marker & current
+
+    If (joined = "") Then
+        SplitBibEntries = Split("")
+    Else
+        SplitBibEntries = Split(Mid(joined, 2), marker)
+    End If
+End Function
+
+
+' True for a block that is a reference entry (@article{..., @book{..., ...) and not
+' @comment, @string or @preamble
+Private Function IsBibEntry(ByVal block As String) As Boolean
+    Dim braceAt As Long
+    Dim entryType As String
+    IsBibEntry = False
+    If (Left(block, 1) <> "@") Then Exit Function
+    braceAt = InStr(block, "{")
+    If (braceAt = 0) Then Exit Function
+    entryType = LCase(Trim(Mid(block, 2, braceAt - 2)))
+    IsBibEntry = (entryType <> "" And entryType <> "comment" And entryType <> "string" And entryType <> "preamble")
 End Function
