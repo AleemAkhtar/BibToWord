@@ -17,16 +17,30 @@
 Private Sub CommandButton1_Click()
     Dim bibTag As String
     Dim xml As String
+    Dim existing As Object
+    Dim alreadyAdded As Boolean
 
-    ' Convert the BibTeX text from the text field into Word source XML
-    xml = BibTexToSourceXml(xmlSource.Text, bibTag)
+    ' Convert the text field into Word source XML: a web address becomes a web site source,
+    ' anything else is read as a BibTeX entry
+    If (IsWebAddress(xmlSource.Text)) Then
+        xml = UrlToSourceXml(xmlSource.Text, Date, bibTag)
+    Else
+        xml = BibTexToSourceXml(xmlSource.Text, bibTag)
+    End If
 
     ' Output the generated XML for debugging purposes
     Debug.Print vbCrLf
     Debug.Print xml
 
-    ' Add the new bibliography source to the active document's bibliography
-    ActiveDocument.Bibliography.Sources.Add xml
+    ' Add the new bibliography source to the active document's bibliography, unless it is
+    ' already there (Word refuses a second source with the same tag); then it is only cited again
+    alreadyAdded = False
+    For Each existing In ActiveDocument.Bibliography.Sources
+        If (existing.Tag = bibTag) Then alreadyAdded = True
+    Next
+    If (Not alreadyAdded) Then
+        ActiveDocument.Bibliography.Sources.Add xml
+    End If
 
     ' Insert a citation field in the document using the bibTag
     Selection.Fields.Add Selection.Range, _
@@ -732,4 +746,136 @@ Private Function IsCorporateName(ByVal author As String) As Boolean
         If (depth = 0 And i < Len(author)) Then Exit Function
     Next
     IsCorporateName = True
+End Function
+
+
+' True when the text is a single web address rather than a BibTeX entry:
+' https://..., http://..., www.... or a bare domain such as geeksforgeeks.org/some-page
+Public Function IsWebAddress(ByVal text As String) As Boolean
+    text = TrimAll(text)
+    IsWebAddress = False
+    If (text = "" Or Left(text, 1) = "@") Then Exit Function
+    If (InStr(text, " ") > 0 Or InStr(text, vbLf) > 0 Or InStr(text, vbCr) > 0 Or InStr(text, vbTab) > 0) Then Exit Function
+    If (LCase(Left(text, 7)) = "http://" Or LCase(Left(text, 8)) = "https://" Or LCase(Left(text, 4)) = "www.") Then
+        IsWebAddress = True
+    ElseIf (InStr(text, "{") = 0 And InStr(text, "=") = 0) Then
+        ' bare domain: the part before the first / must look like name.tld
+        IsWebAddress = (InStr(HostOf(text), ".") > 1 And Right(HostOf(text), 1) <> ".")
+    End If
+End Function
+
+
+' Builds a Word "Web site" source from a URL alone:
+'   URL               the address as given
+'   Name of Web Site  the site's main domain, without subdomains (https://www.geeksforgeeks.org/x -> geeksforgeeks.org)
+'   Corporate author  the same site name
+'   Year              the current year
+'   Date accessed     the current month and year
+' today is passed in (the button passes Date) so the result can be tested.
+' The tag, returned through bibTag, is the site name, the year and a short checksum of the URL,
+' so different pages of one site get different tags and the same page always gets the same tag.
+Public Function UrlToSourceXml(ByVal url As String, ByVal today As Date, ByRef bibTag As String) As String
+    Dim siteName As String
+    Dim xml As String
+
+    url = TrimAll(url)
+    siteName = SiteNameOf(url)
+    bibTag = Replace(siteName, ".", "") & Year(today) & "-" & UrlChecksum(url)
+
+    xml = "<b:Source>"
+    xml = xml & "<b:Tag>" & XmlEscape(bibTag) & "</b:Tag>"
+    xml = xml & "<b:SourceType>InternetSite</b:SourceType>"
+    xml = xml & "<b:Author><b:Author><b:Corporate>" & XmlEscape(siteName) & "</b:Corporate></b:Author></b:Author>"
+    xml = xml & "<b:InternetSiteTitle>" & XmlEscape(siteName) & "</b:InternetSiteTitle>"
+    xml = xml & "<b:Year>" & Year(today) & "</b:Year>"
+    xml = xml & "<b:YearAccessed>" & Year(today) & "</b:YearAccessed>"
+    xml = xml & "<b:MonthAccessed>" & EnglishMonthName(Month(today)) & "</b:MonthAccessed>"
+    xml = xml & "<b:URL>" & XmlEscape(url) & "</b:URL>"
+    xml = xml & "</b:Source>"
+    UrlToSourceXml = xml
+End Function
+
+
+' Host part of a URL in lower case: https://user@Docs.Python.org:443/3/?q=1 -> docs.python.org
+Public Function HostOf(ByVal url As String) As String
+    Dim host As String
+    Dim cutAt As Long
+    Dim separator As Variant
+
+    host = TrimAll(url)
+    cutAt = InStr(host, "://")
+    If (cutAt > 0) Then host = Mid(host, cutAt + 3)
+    For Each separator In Array("/", "?", "#")
+        cutAt = InStr(host, separator)
+        If (cutAt > 0) Then host = Left(host, cutAt - 1)
+    Next
+    cutAt = InStrRev(host, "@")
+    If (cutAt > 0) Then host = Mid(host, cutAt + 1)
+    cutAt = InStr(host, ":")
+    If (cutAt > 0) Then host = Left(host, cutAt - 1)
+    If (Right(host, 1) = ".") Then host = Left(host, Len(host) - 1)
+    HostOf = LCase(host)
+End Function
+
+
+' Main domain of a URL, without subdomains: www.geeksforgeeks.org -> geeksforgeeks.org,
+' docs.python.org -> python.org. Country domains with a second level are kept whole:
+' www.bbc.co.uk -> bbc.co.uk, www.qau.edu.pk -> qau.edu.pk. IP addresses are returned as they are.
+Public Function SiteNameOf(ByVal url As String) As String
+    Dim host As String
+    Dim labels() As String
+    Dim count As Long
+    Dim keep As Long
+    Dim i As Long
+    Dim result As String
+
+    host = HostOf(url)
+    labels = Split(host, ".")
+    count = UBound(labels) + 1
+    If (count <= 2 Or IsNumeric(Replace(host, ".", ""))) Then
+        SiteNameOf = host
+        Exit Function
+    End If
+
+    keep = 2
+    ' co.uk, com.au, ac.jp, edu.pk, gov.in, org.br, ...: a common second level under a two-letter country
+    If (Len(labels(count - 1)) = 2 And _
+        InStr("|co|com|ac|edu|gov|org|net|or|ne|go|gob|nic|mil|", "|" & labels(count - 2) & "|") > 0) Then
+        keep = 3
+    End If
+
+    result = labels(count - keep)
+    For i = count - keep + 1 To count - 1
+        result = result & "." & labels(i)
+    Next
+    SiteNameOf = result
+End Function
+
+
+' Short number derived from the URL (0-99999), so each page gets its own source tag
+Private Function UrlChecksum(ByVal url As String) As Long
+    Dim h As Long
+    Dim i As Long
+    Dim code As Long
+    h = 7
+    For i = 1 To Len(url)
+        code = AscW(Mid(url, i, 1))
+        If (code < 0) Then code = code + 65536
+        h = (h * 31 + code) Mod 100003
+    Next
+    UrlChecksum = h Mod 100000
+End Function
+
+
+' Trim that also removes line breaks and tabs around the text (a pasted URL often ends with one)
+Private Function TrimAll(ByVal text As String) As String
+    Do While Len(text) > 0
+        If (InStr(" " & vbCr & vbLf & vbTab, Left(text, 1)) = 0) Then Exit Do
+        text = Mid(text, 2)
+    Loop
+    Do While Len(text) > 0
+        If (InStr(" " & vbCr & vbLf & vbTab, Right(text, 1)) = 0) Then Exit Do
+        text = Left(text, Len(text) - 1)
+    Loop
+    TrimAll = text
 End Function

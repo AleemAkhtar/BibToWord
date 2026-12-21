@@ -277,5 +277,57 @@ AssertEqual "LatexToText combining fallback", LatexToText("\~{e}"), U("e\u0303")
 AssertEqual "LatexToText unknown command", LatexToText("\LaTeX{} rocks"), "LaTeX rocks"
 AssertEqual "LatexToText escapes", LatexToText("50\% \& \_x \{y\}"), "50% & _x {y}"
 
+' --- Web site from a URL alone ---
+Dim today, tag1, tag2, tag3
+today = DateSerial(2026, 12, 21)
+
+' Converts a URL the way the button does and saves the XML for the Word stage
+Function ConvertUrl(caseName, url, ByRef tag)
+    Dim xml
+    If Not IsWebAddress(url) Then Fail caseName, "not recognised as a web address: " & url
+    xml = UrlToSourceXml(url, today, tag)
+    AssertWellFormed caseName, xml
+    WriteUtf8 outDir & "\url_" & caseName & ".xml", xml
+    ConvertUrl = xml
+End Function
+
+x = ConvertUrl("gfg", "https://www.geeksforgeeks.org/python-list-comprehension/", tag1)
+AssertContains "gfg", x, "<b:SourceType>InternetSite</b:SourceType>"
+AssertContains "gfg", x, "<b:URL>https://www.geeksforgeeks.org/python-list-comprehension/</b:URL>"
+AssertContains "gfg", x, "<b:InternetSiteTitle>geeksforgeeks.org</b:InternetSiteTitle>"
+AssertContains "gfg", x, "<b:Author><b:Author><b:Corporate>geeksforgeeks.org</b:Corporate></b:Author></b:Author>"
+AssertContains "gfg", x, "<b:Year>2026</b:Year>"
+AssertContains "gfg", x, "<b:YearAccessed>2026</b:YearAccessed><b:MonthAccessed>December</b:MonthAccessed>"
+AssertNotContains "gfg", x, "<b:DayAccessed>"
+AssertEqual "gfg tag prefix", Left(tag1, 21), "geeksforgeeksorg2026-"
+
+x = ConvertUrl("python", "https://docs.python.org/3/library/re.html?highlight=match&x=1#re.match" & vbCrLf, tag2)
+AssertContains "python", x, "<b:InternetSiteTitle>python.org</b:InternetSiteTitle>"
+AssertContains "python", x, "<b:Corporate>python.org</b:Corporate>"
+AssertContains "python", x, "<b:URL>https://docs.python.org/3/library/re.html?highlight=match&amp;x=1#re.match</b:URL>"
+
+x = ConvertUrl("bbc", "www.bbc.co.uk/news/technology", tag3)
+AssertContains "bbc", x, "<b:InternetSiteTitle>bbc.co.uk</b:InternetSiteTitle>"
+
+x = ConvertUrl("bare", "  stackoverflow.com/questions/123  ", tag3)
+AssertContains "bare", x, "<b:InternetSiteTitle>stackoverflow.com</b:InternetSiteTitle>"
+AssertContains "bare", x, "<b:URL>stackoverflow.com/questions/123</b:URL>"
+
+' Same page -> same tag; other page of the same site -> other tag
+UrlToSourceXml "https://www.geeksforgeeks.org/python-list-comprehension/", today, tag2
+AssertEqual "same url same tag", tag2, tag1
+UrlToSourceXml "https://www.geeksforgeeks.org/binary-search/", today, tag2
+AssertEqual "other page other tag", (tag2 <> tag1), True
+
+AssertEqual "SiteNameOf port+user", SiteNameOf("http://user@Blog.Example.COM:8080/a"), "example.com"
+AssertEqual "SiteNameOf deep", SiteNameOf("https://a.b.c.medium.com/x"), "medium.com"
+AssertEqual "SiteNameOf edu.pk", SiteNameOf("https://www.qau.edu.pk/"), "qau.edu.pk"
+AssertEqual "SiteNameOf .io", SiteNameOf("https://github.io"), "github.io"
+AssertEqual "SiteNameOf ip", SiteNameOf("http://192.168.1.10/admin"), "192.168.1.10"
+AssertEqual "IsWebAddress bibtex", IsWebAddress("@misc{a," & vbCrLf & "url={https://x.org}" & vbCrLf & "}"), False
+AssertEqual "IsWebAddress text", IsWebAddress("hello world"), False
+AssertEqual "IsWebAddress word", IsWebAddress("hello"), False
+AssertEqual "IsWebAddress http", IsWebAddress("HTTP://x.org"), True
+
 WScript.Echo passCount & " passed, " & failCount & " failed"
 WScript.Quit failCount
