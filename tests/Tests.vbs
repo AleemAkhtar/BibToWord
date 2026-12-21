@@ -97,6 +97,7 @@ Function Convert(fixture, expectedTag)
     If Left(xml, 10) <> "<b:Source>" Then Fail fixture, "conversion returned no source XML"
     AssertEqual fixture & " tag", Trim(tag), expectedTag
     AssertWellFormed fixture, xml
+    AssertNotContains fixture, xml, "DayAccessed"
     WriteUtf8 outDir & "\" & fso.GetBaseName(fixture) & ".xml", xml
     Convert = xml
 End Function
@@ -159,16 +160,16 @@ Const YA = "<b:YearAccessed>"
 Sub AssertDate(text, expected)
     AssertEqual "AccessedDateXml(" & text & ")", AccessedDateXml(text), expected
 End Sub
-AssertDate "2023-05-12", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed><b:DayAccessed>12</b:DayAccessed>"
+AssertDate "2023-05-12", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed>"
 AssertDate "2023-05", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed>"
 AssertDate "2023/11", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>November</b:MonthAccessed>"
 AssertDate "May 2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed>"
 AssertDate "Sept. 2021", "<b:YearAccessed>2021</b:YearAccessed><b:MonthAccessed>September</b:MonthAccessed>"
-AssertDate "12 May 2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed><b:DayAccessed>12</b:DayAccessed>"
-AssertDate "March 3rd, 2022", "<b:YearAccessed>2022</b:YearAccessed><b:MonthAccessed>March</b:MonthAccessed><b:DayAccessed>3</b:DayAccessed>"
-AssertDate "Jan 9, 2020", "<b:YearAccessed>2020</b:YearAccessed><b:MonthAccessed>January</b:MonthAccessed><b:DayAccessed>9</b:DayAccessed>"
-AssertDate "12/05/2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed><b:DayAccessed>12</b:DayAccessed>"
-AssertDate "05/31/2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed><b:DayAccessed>31</b:DayAccessed>"
+AssertDate "12 May 2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed>"
+AssertDate "March 3rd, 2022", "<b:YearAccessed>2022</b:YearAccessed><b:MonthAccessed>March</b:MonthAccessed>"
+AssertDate "Jan 9, 2020", "<b:YearAccessed>2020</b:YearAccessed><b:MonthAccessed>January</b:MonthAccessed>"
+AssertDate "12/05/2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed>"
+AssertDate "05/31/2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed>"
 AssertDate "05/2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed>"
 AssertDate "2019", "<b:YearAccessed>2019</b:YearAccessed>"
 AssertDate "2023-13", "<b:YearAccessed>2023</b:YearAccessed>"
@@ -178,10 +179,11 @@ AssertEqual "AccessedText", AccessedText("Last accessed: 2023-05"), ": 2023-05"
 
 x = Convert("misc_urldate.bib", "w3c2024html")
 AssertContains "urldate", x, "<b:URL>https://html.spec.whatwg.org/</b:URL>"
-AssertContains "urldate", x, "<b:YearAccessed>2024</b:YearAccessed><b:MonthAccessed>March</b:MonthAccessed><b:DayAccessed>15</b:DayAccessed>"
+AssertContains "urldate", x, "<b:YearAccessed>2024</b:YearAccessed><b:MonthAccessed>March</b:MonthAccessed>"
+AssertNotContains "urldate", x, "<b:DayAccessed>"
 
 x = Convert("misc_wikipedia.bib", "wiki:bibtex")
-AssertContains "wikipedia note", x, "<b:YearAccessed>2026</b:YearAccessed><b:MonthAccessed>December</b:MonthAccessed><b:DayAccessed>21</b:DayAccessed>"
+AssertContains "wikipedia note", x, "<b:YearAccessed>2026</b:YearAccessed><b:MonthAccessed>December</b:MonthAccessed>"
 
 x = Convert("article_accessed_month.bib", "ng2020month")
 AssertContains "year+month", x, "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed>"

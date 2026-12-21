@@ -291,10 +291,11 @@ Private Function MonthNumber(ByVal token As String) As Long
 End Function
 
 
-' Turns an access date into Word's YearAccessed, MonthAccessed and DayAccessed elements.
+' Turns an access date into Word's YearAccessed and MonthAccessed elements. A day, if given,
+' is left out on purpose: only year and month are kept.
 ' Understands 2023-05-12, 2023-05, 2023/05/12, May 2023, 12 May 2023, 12-May-2023, May 12, 2023,
 ' 12th May 2023, 12/05/2023 (day first unless the numbers say otherwise, e.g. 05/31/2023) and 2023.
-' Year and month alone are enough. Returns "" when no year can be found.
+' The day is still read, so the month is found correctly. Returns "" when no year can be found.
 Private Function AccessedDateXml(ByVal text As String) As String
     Dim tokens() As String
     Dim token As Variant
@@ -378,7 +379,6 @@ Private Function AccessedDateXml(ByVal text As String) As String
 
     result = "<b:YearAccessed>" & yearValue & "</b:YearAccessed>"
     If (monthValue > 0) Then result = result & "<b:MonthAccessed>" & EnglishMonthName(monthValue) & "</b:MonthAccessed>"
-    If (dayValue > 0) Then result = result & "<b:DayAccessed>" & dayValue & "</b:DayAccessed>"
     AccessedDateXml = result
 End Function
 
