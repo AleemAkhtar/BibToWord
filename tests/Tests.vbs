@@ -119,6 +119,7 @@ x = Convert("inproceedings.bib", "lee2019fast")
 AssertContains "inproceedings", x, "<b:SourceType>ConferenceProceedings</b:SourceType>"
 AssertContains "inproceedings", x, "<b:ConferenceName>Proceedings of the Conference on Speed</b:ConferenceName>"
 AssertContains "inproceedings", x, "<b:Publisher>IEEE</b:Publisher>"
+AssertContains "inproceedings", x, "<b:Pages>1-10</b:Pages>"
 
 x = Convert("book.bib", "knuth1997art")
 AssertContains "book", x, "<b:SourceType>BookSection</b:SourceType>"
@@ -230,7 +231,7 @@ AssertContains "german", x, U("<b:Last>M\u00fcller</b:Last><b:First>J\u00f6rg</b
 AssertContains "german", x, U("<b:Last>Stra\u00dfer</b:Last><b:First>Hans-Peter</b:First>")
 AssertContains "german", x, U("<b:Last>Schr\u00f6der</b:Last><b:First>Gerhard</b:First>")
 AssertContains "german", x, U("<b:JournalName>Zeitschrift f\u00fcr Informatik</b:JournalName>")
-AssertContains "german", x, U("<b:Pages>45\u201367</b:Pages>")
+AssertContains "german", x, "<b:Pages>45-67</b:Pages>"
 AssertNotContains "german", x, "\"
 AssertNotContains "german", x, "{"
 
@@ -267,7 +268,7 @@ AssertContains "wikipedia", x, "<b:Corporate>Wikipedia contributors</b:Corporate
 AssertContains "wikipedia", x, U("<b:Title>BibTeX \u2014 Wikipedia, The Free Encyclopedia</b:Title>")
 
 x = Convert("article.bib", "smith2020deep")
-AssertContains "article pages", x, U("<b:Pages>45\u201367</b:Pages>")
+AssertContains "article pages", x, "<b:Pages>45-67</b:Pages>"
 
 AssertEqual "LatexToText umlauts", LatexToText("{\""a}\""o\""{u}{\""{A}}"), U("\u00e4\u00f6\u00fc\u00c4")
 AssertEqual "LatexToText ss space", LatexToText("Stra\ss e"), U("Stra\u00dfe")
@@ -276,6 +277,7 @@ AssertEqual "LatexToText dotless i", LatexToText("\'\i"), U("\u00ed")
 AssertEqual "LatexToText combining fallback", LatexToText("\~{e}"), U("e\u0303")
 AssertEqual "LatexToText unknown command", LatexToText("\LaTeX{} rocks"), "LaTeX rocks"
 AssertEqual "LatexToText escapes", LatexToText("50\% \& \_x \{y\}"), "50% & _x {y}"
+AssertEqual "LatexToText title en dash kept", LatexToText("Smith--Waterman"), U("Smith\u2013Waterman")
 
 ' --- Web site from a URL alone ---
 Dim today, tag1, tag2, tag3

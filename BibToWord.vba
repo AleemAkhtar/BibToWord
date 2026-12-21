@@ -173,6 +173,8 @@ Public Function BibTexToSourceXml(ByVal strXml As String, ByRef bibTag As String
             ElseIf (key = "booktitle") Then
                 xml = xml & ("<b:BookTitle>" & value & "</b:BookTitle>")
             ElseIf (key = "pages") Then
+                ' Page ranges use a plain hyphen: 45--67 -> 45-67 (not an en dash)
+                value = Replace(Replace(value, ChrW(&H2013), "-"), ChrW(&H2014), "-")
                 xml = xml & ("<b:Pages>" & value & "</b:Pages>")
             ElseIf (key = "number") Then
                 xml = xml & ("<b:Number>" & value & "</b:Number>")
