@@ -39,10 +39,16 @@ Private Sub CommandButton1_Click()
     Debug.Print xml
 
     ' Add the new bibliography source to the active document's bibliography, unless it is
-    ' already there (Word refuses a second source with the same tag); then it is only cited again
+    ' already there (Word refuses a second source with the same tag); then nothing new is added
+    ' and the citation points to the source that is already in the document
     alreadyAdded = False
     For Each existing In ActiveDocument.Bibliography.Sources
-        If (existing.Tag = bibTag) Then alreadyAdded = True
+        If (Not alreadyAdded) Then
+            If (IsSameSource(existing.Tag, existing.XML, bibTag, xml)) Then
+                alreadyAdded = True
+                bibTag = existing.Tag
+            End If
+        End If
     Next
     If (Not alreadyAdded) Then
         ActiveDocument.Bibliography.Sources.Add xml
@@ -884,4 +890,33 @@ Private Function TrimAll(ByVal text As String) As String
         text = Left(text, Len(text) - 1)
     Loop
     TrimAll = text
+End Function
+
+
+' True when a source already in the document is the one about to be added, so it is cited
+' instead of added again: the same tag (the same BibTeX entry or the same page), or, for a
+' web site, the same URL (a page posted again in a later year gets another tag).
+Public Function IsSameSource(ByVal existingTag As String, ByVal existingXml As String, _
+                             ByVal newTag As String, ByVal newXml As String) As Boolean
+    Dim newUrl As String
+    IsSameSource = (existingTag = newTag)
+    If (IsSameSource) Then Exit Function
+    If (InStr(newXml, "<b:SourceType>InternetSite</b:SourceType>") = 0) Then Exit Function
+    newUrl = XmlElementText(newXml, "URL")
+    If (newUrl = "") Then Exit Function
+    IsSameSource = (XmlElementText(existingXml, "URL") = newUrl)
+End Function
+
+
+' Text of the first <b:name> element in a source's XML, "" if there is none
+Private Function XmlElementText(ByVal xml As String, ByVal name As String) As String
+    Dim startAt As Long
+    Dim endAt As Long
+    XmlElementText = ""
+    startAt = InStr(xml, "<b:" & name & ">")
+    If (startAt = 0) Then Exit Function
+    startAt = startAt + Len("<b:" & name & ">")
+    endAt = InStr(startAt, xml, "</b:" & name & ">")
+    If (endAt = 0) Then Exit Function
+    XmlElementText = Mid(xml, startAt, endAt - startAt)
 End Function

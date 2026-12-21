@@ -44,6 +44,8 @@ if ($Word) {
     $master = Join-Path $env:APPDATA 'Microsoft\Bibliography\Sources.xml'
     $backup = Join-Path $work 'Sources.backup.xml'
     if (Test-Path $master) { Copy-Item $master $backup }
+    $storedDir = Join-Path $work 'stored'
+    New-Item -ItemType Directory -Force $storedDir | Out-Null
 
     $app = New-Object -ComObject Word.Application
     $app.Visible = $false
@@ -71,6 +73,7 @@ if ($Word) {
                 # Read the source back from Word: every simple field we generated must be stored as is
                 $stored = $null
                 foreach ($s in $doc.Bibliography.Sources) { if ($s.Tag -eq $tag) { $stored = $s } }
+                [IO.File]::WriteAllText((Join-Path $storedDir $file.Name), $stored.XML, (New-Object Text.UTF8Encoding $false))
                 $storedXml = [xml]$stored.XML
                 $sm = New-Object Xml.XmlNamespaceManager($storedXml.NameTable)
                 $sm.AddNamespace('b', $ns)
@@ -105,6 +108,14 @@ if ($Word) {
         Copy-Item $backup $master -Force
         Write-Host 'Word changed the master source list; it has been restored.'
     }
+
+    # Posting an entry again must find the source Word stored, so nothing new is added
+    Write-Host '== Duplicate tests (IsSameSource on the XML Word stored) =='
+    $dupTests = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'DuplicateTests.vbs'))
+    $combined2 = Join-Path $work 'duplicates.vbs'
+    [IO.File]::WriteAllText($combined2, $vbs + "`r`n" + $dupTests, [Text.Encoding]::Unicode)
+    & cscript.exe //nologo $combined2 $outDir $storedDir
+    $failed += $LASTEXITCODE
 }
 
 if ($failed -eq 0) { Write-Host 'ALL TESTS PASSED' } else { Write-Host "$failed FAILURE(S)" }
