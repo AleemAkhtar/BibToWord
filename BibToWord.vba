@@ -63,7 +63,7 @@ Public Function BibTexToSourceXml(ByVal strXml As String, ByRef bibTag As String
     
     ' Remove the closing curly brace from the bibTag and add it to XML
     bibTag = Trim(Left(bibTag, Len(bibTag) - 1))
-    xml = xml & "<b:Tag>" & Trim(bibTag) & "</b:Tag>"
+    xml = xml & "<b:Tag>" & XmlEscape(bibTag) & "</b:Tag>"
     
     ' Map BibTeX types to corresponding source types in XML
     If (bibType = "@inproceedings") Then
@@ -101,12 +101,23 @@ Public Function BibTexToSourceXml(ByVal strXml As String, ByRef bibTag As String
             key = LCase(Trim(Left(line, equalsAt - 1))) ' Convert the key to lowercase
             value = StripBibValue(Mid(line, equalsAt + 1)) ' Remove braces or quotes around the value
 
+            ' Web sources often give their link as howpublished = {\url{...}}
+            If (key = "howpublished" And InStr(value, "\url{") > 0) Then
+                key = "url"
+                value = ExtractLatexUrl(value)
+            End If
+
+            ' Make the value safe for XML: \& becomes &, and & < > are escaped as &amp; &lt; &gt;.
+            ' Links are kept as they are apart from that; other text is converted from LaTeX.
+            If (key = "url" Or key = "doi") Then
+                value = XmlEscape(LatexSpecialChars(value))
+            Else
+                value = XmlEscape(LatexToText(value))
+            End If
+
             ' Map BibTeX keys to corresponding XML fields
             If (key = "url") Then
                 xml = xml & ("<b:URL>" & value & "</b:URL>")
-            ElseIf (key = "howpublished" And InStr(value, "\url{") > 0) Then
-                ' Web sources often give their link as howpublished = {\url{...}}
-                xml = xml & ("<b:URL>" & ExtractLatexUrl(value) & "</b:URL>")
             ElseIf (key = "doi") Then
                 xml = xml & ("<b:DOI>" & CleanDoi(value) & "</b:DOI>")
             ElseIf (key = "urldate" Or key = "accessed" Or key = "accessdate" Or key = "access-date" Or _
@@ -367,4 +378,36 @@ Private Function AccessedDateXml(ByVal text As String) As String
     If (monthValue > 0) Then result = result & "<b:MonthAccessed>" & EnglishMonthName(monthValue) & "</b:MonthAccessed>"
     If (dayValue > 0) Then result = result & "<b:DayAccessed>" & dayValue & "</b:DayAccessed>"
     AccessedDateXml = result
+End Function
+
+
+' Escapes the characters XML does not allow in text: & < >
+' Entities already present (e.g. "Computers &amp; Society" from some exports) are not escaped twice.
+Private Function XmlEscape(ByVal value As String) As String
+    value = Replace(value, "&amp;", "&")
+    value = Replace(value, "&lt;", "<")
+    value = Replace(value, "&gt;", ">")
+    value = Replace(value, "&quot;", """")
+    value = Replace(value, "&apos;", "'")
+    value = Replace(value, "&", "&amp;")
+    value = Replace(value, "<", "&lt;")
+    value = Replace(value, ">", "&gt;")
+    XmlEscape = value
+End Function
+
+
+' Turns BibTeX's escaped special characters back into the characters: \& \% \_ \# \$ -> & % _ # $
+Private Function LatexSpecialChars(ByVal value As String) As String
+    value = Replace(value, "\&", "&")
+    value = Replace(value, "\%", "%")
+    value = Replace(value, "\_", "_")
+    value = Replace(value, "\#", "#")
+    value = Replace(value, "\$", "$")
+    LatexSpecialChars = value
+End Function
+
+
+' Converts a LaTeX-formatted BibTeX value into plain text for Word
+Private Function LatexToText(ByVal value As String) As String
+    LatexToText = LatexSpecialChars(value)
 End Function

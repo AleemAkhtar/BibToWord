@@ -187,5 +187,24 @@ AssertContains "year+month", x, "<b:YearAccessed>2023</b:YearAccessed><b:MonthAc
 AssertNotContains "year+month", x, "<b:DayAccessed>"
 AssertContains "year+month", x, "<b:Year>2020</b:Year>"
 
+' --- Special characters / XML escaping ---
+x = Convert("article_ampersand.bib", "khan2022ethics")
+AssertContains "ampersand", x, "<b:JournalName>Computers &amp; Society</b:JournalName>"
+AssertContains "ampersand", x, "<b:Publisher>John Wiley &amp; Sons</b:Publisher>"
+AssertContains "ampersand", x, "&amp; data: a &lt; b &gt; c study at 100% scale</b:Title>"
+AssertContains "ampersand", x, "<b:URL>https://example.org/search?q=ai&amp;page=2&amp;sort=new_date</b:URL>"
+AssertContains "ampersand", x, "<b:DOI>10.1002/cs_2022.15</b:DOI>"
+AssertNotContains "ampersand", x, "\&"
+
+x = Convert("book_entities.bib", "ross2010html")
+AssertContains "entities", x, "<b:Title>Tom &amp; Jerry: A History</b:Title>"
+AssertContains "entities", x, "<b:Publisher>Simon &amp; Schuster</b:Publisher>"
+AssertNotContains "entities", x, "&amp;amp;"
+
+x = Convert("misc_wikipedia.bib", "wiki:bibtex")
+AssertContains "wikipedia url", x, "<b:URL>https://en.wikipedia.org/w/index.php?title=BibTeX&amp;oldid=1</b:URL>"
+
+AssertEqual "XmlEscape", XmlEscape("a & b < c > d"), "a &amp; b &lt; c &gt; d"
+
 WScript.Echo passCount & " passed, " & failCount & " failed"
 WScript.Quit failCount
