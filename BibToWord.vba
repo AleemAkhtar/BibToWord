@@ -4,14 +4,20 @@
 ' like title, year, volume, pages, and author. It processes multiple authors and splits them 
 ' into first, last, and middle names. Finally, it adds the XML source to the document's bibliography 
 ' and inserts a citation at the current selection.
-' 
+'
+' It also reads URL, DOI and the last access date (urldate, accessed, note = {Accessed ...}),
+' escapes special characters such as & for XML, and turns LaTeX accents ({\"u}, \'e, {\ss}, ...)
+' into real letters. If the text field holds only a web address, a web site source is created
+' from it (site name, corporate author, current year and access date).
+' See CHANGELOG.md for details and tests\Run-Tests.ps1 for the tests.
+'
 ' Current code limitations:
-'    - This code cannot interpret & (ampersand) symbol and required 'and' in BibTex source i.e. Wiley & Sons
-'    - This code cannot interpret other language characters
+'    - One field per line: a field value that spans several lines is not read
+'    - Author names must be written "Last, First Middle"
 ' Please feel free to update and improve the code. :)
-' 
+'
 ' Author: Aleem Akhtar
-' Version: 1.0.0
+' Version: 2.0.0
 
 
 Private Sub CommandButton1_Click()
