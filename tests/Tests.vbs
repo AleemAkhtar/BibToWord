@@ -1,0 +1,133 @@
+' Test cases for BibToWord.vba.
+' Run-Tests.ps1 puts the macro's functions (converted to VBScript) in front of this file and runs it
+' with cscript. Arguments: <fixtures folder> <output folder>.
+' Each case converts one fixture, checks the XML, and writes it to the output folder, where
+' Run-Tests.ps1 picks it up to add it to a real Word document.
+
+Dim passCount, failCount, fixturesDir, outDir, fso
+passCount = 0
+failCount = 0
+fixturesDir = WScript.Arguments(0)
+outDir = WScript.Arguments(1)
+Set fso = CreateObject("Scripting.FileSystemObject")
+
+Function ReadUtf8(path)
+    Dim stream
+    Set stream = CreateObject("ADODB.Stream")
+    stream.Type = 2
+    stream.Charset = "utf-8"
+    stream.Open
+    stream.LoadFromFile path
+    ReadUtf8 = stream.ReadText
+    stream.Close
+End Function
+
+Sub WriteUtf8(path, text)
+    Dim stream
+    Set stream = CreateObject("ADODB.Stream")
+    stream.Type = 2
+    stream.Charset = "utf-8"
+    stream.Open
+    stream.WriteText text
+    stream.SaveToFile path, 2
+    stream.Close
+End Sub
+
+Sub Pass()
+    passCount = passCount + 1
+End Sub
+
+Sub Fail(caseName, message)
+    failCount = failCount + 1
+    WScript.Echo "FAIL [" & caseName & "] " & message
+End Sub
+
+Sub AssertContains(caseName, xml, expected)
+    If InStr(1, xml, expected, vbBinaryCompare) > 0 Then
+        Pass
+    Else
+        Fail caseName, "expected to find: " & expected
+    End If
+End Sub
+
+Sub AssertNotContains(caseName, xml, unexpected)
+    If InStr(1, xml, unexpected, vbBinaryCompare) = 0 Then
+        Pass
+    Else
+        Fail caseName, "did not expect: " & unexpected
+    End If
+End Sub
+
+Sub AssertEqual(caseName, actual, expected)
+    If actual = expected Then
+        Pass
+    Else
+        Fail caseName, "expected [" & expected & "] but got [" & actual & "]"
+    End If
+End Sub
+
+' Word accepts the source only if it is well-formed XML; check that with MSXML.
+Sub AssertWellFormed(caseName, xml)
+    Dim doc
+    Set doc = CreateObject("MSXML2.DOMDocument.6.0")
+    doc.async = False
+    If doc.loadXML("<b:Sources xmlns:b=""http://schemas.openxmlformats.org/officeDocument/2006/bibliography"">" & xml & "</b:Sources>") Then
+        Pass
+    Else
+        Fail caseName, "XML is not well-formed: " & doc.parseError.reason
+    End If
+End Sub
+
+' Converts a fixture the way the text box hands it over (CRLF line breaks), runs the
+' common checks, saves the XML for the Word stage and returns it.
+Function Convert(fixture, expectedTag)
+    Dim text, xml, tag
+    text = ReadUtf8(fixturesDir & "\" & fixture)
+    text = Replace(Replace(text, vbCrLf, vbLf), vbLf, vbCrLf)
+    On Error Resume Next
+    xml = BibTexToSourceXml(text, tag)
+    If Err.Number <> 0 Then
+        Fail fixture, "conversion raised error " & Err.Number & ": " & Err.Description
+        Err.Clear
+        On Error GoTo 0
+        Convert = ""
+        Exit Function
+    End If
+    On Error GoTo 0
+    If Left(xml, 10) <> "<b:Source>" Then Fail fixture, "conversion returned no source XML"
+    AssertEqual fixture & " tag", Trim(tag), expectedTag
+    AssertWellFormed fixture, xml
+    WriteUtf8 outDir & "\" & fso.GetBaseName(fixture) & ".xml", xml
+    Convert = xml
+End Function
+
+Dim x
+
+' --- Baseline: entry types and fields the macro handled before these changes ---
+x = Convert("article.bib", "smith2020deep")
+AssertContains "article", x, "<b:SourceType>JournalArticle</b:SourceType>"
+AssertContains "article", x, "<b:Title>Deep learning for things</b:Title>"
+AssertContains "article", x, "<b:JournalName>Journal of Things</b:JournalName>"
+AssertContains "article", x, "<b:Year>2020</b:Year>"
+AssertContains "article", x, "<b:Volume>12</b:Volume>"
+AssertContains "article", x, "<b:Number>3</b:Number>"
+AssertContains "article", x, "<b:Publisher>Elsevier</b:Publisher>"
+AssertContains "article", x, "<b:Last>Smith</b:Last><b:First>John</b:First><b:Middle>Adam</b:Middle>"
+AssertContains "article", x, "<b:Last>Doe</b:Last><b:First>Jane</b:First>"
+
+x = Convert("inproceedings.bib", "lee2019fast")
+AssertContains "inproceedings", x, "<b:SourceType>ConferenceProceedings</b:SourceType>"
+AssertContains "inproceedings", x, "<b:ConferenceName>Proceedings of the Conference on Speed</b:ConferenceName>"
+AssertContains "inproceedings", x, "<b:Publisher>IEEE</b:Publisher>"
+
+x = Convert("book.bib", "knuth1997art")
+AssertContains "book", x, "<b:SourceType>BookSection</b:SourceType>"
+AssertContains "book", x, "<b:Title>The Art of Computer Programming</b:Title>"
+AssertContains "book", x, "<b:Last>Knuth</b:Last><b:First>Donald</b:First><b:Middle>E.</b:Middle>"
+
+x = Convert("techreport.bib", "brown2018report")
+AssertContains "techreport", x, "<b:SourceType>Report</b:SourceType>"
+AssertContains "techreport", x, "<b:Institution>MIT</b:Institution>"
+
+WScript.Echo passCount & " passed, " & failCount & " failed"
+WScript.Quit failCount

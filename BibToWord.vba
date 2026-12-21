@@ -15,14 +15,34 @@
 
 
 Private Sub CommandButton1_Click()
-    ' Declare variables to store the XML input, tag, and lines
-    Dim strXml As String
-    Dim strTag As String
+    Dim bibTag As String
+    Dim xml As String
+
+    ' Convert the BibTeX text from the text field into Word source XML
+    xml = BibTexToSourceXml(xmlSource.Text, bibTag)
+
+    ' Output the generated XML for debugging purposes
+    Debug.Print vbCrLf
+    Debug.Print xml
+
+    ' Add the new bibliography source to the active document's bibliography
+    ActiveDocument.Bibliography.Sources.Add xml
+
+    ' Insert a citation field in the document using the bibTag
+    Selection.Fields.Add Selection.Range, _
+        wdFieldCitation, bibTag
+
+    ' Unload the form to close it
+    Unload Me
+End Sub
+
+
+' Converts one BibTeX entry into the XML of a Word bibliography source.
+' The entry's citation key is returned through bibTag.
+' This function does not touch Word, so it can be tested on its own (see tests\).
+Public Function BibTexToSourceXml(ByVal strXml As String, ByRef bibTag As String) As String
     Dim strLine() As String
-    
-    ' Store the XML content from a text field
-    strXml = xmlSource.Text
-    
+
     ' Split the XML content by line breaks into an array
     strLine = Split(strXml, vbCrLf)
 
@@ -31,7 +51,6 @@ Private Sub CommandButton1_Click()
     category = Split(strLine(0), "{")
     Dim bibType As String
     bibType = category(0)
-    Dim bibTag As String
     bibTag = category(1)
     Dim key As String
     Dim value As String
@@ -120,12 +139,13 @@ Private Sub CommandButton1_Click()
                     
                     ' If the author has both first and last names, split and add them
                     If (UBound(fullname) - LBound(fullname) + 1 = 2) Then
-                        fullname = Split(fullname(1), " ")
-                        If (UBound(fullname) - LBound(fullname) + 1 = 1) Then
-                            nameList = nameList & "<b:First>" & fullname(0) & "</b:First>"
+                        Dim givenNames() As String
+                        givenNames = Split(fullname(1), " ")
+                        If (UBound(givenNames) - LBound(givenNames) + 1 = 1) Then
+                            nameList = nameList & "<b:First>" & givenNames(0) & "</b:First>"
                         Else
-                            nameList = nameList & "<b:First>" & fullname(0) & "</b:First>"
-                            nameList = nameList & "<b:Middle>" & fullname(1) & "</b:Middle>"
+                            nameList = nameList & "<b:First>" & givenNames(0) & "</b:First>"
+                            nameList = nameList & "<b:Middle>" & givenNames(1) & "</b:Middle>"
                         End If
                     End If
                     
@@ -140,18 +160,6 @@ Private Sub CommandButton1_Click()
 
     ' Close the source XML block
     xml = xml & ("</b:Source>")
-    
-    ' Output the generated XML for debugging purposes
-    Debug.Print vbCrLf
-    Debug.Print xml
-    
-    ' Add the new bibliography source to the active document's bibliography
-    ActiveDocument.Bibliography.Sources.Add xml
-    
-    ' Insert a citation field in the document using the bibTag
-    Selection.Fields.Add Selection.Range, _
-        wdFieldCitation, bibTag
-    
-    ' Unload the form to close it
-    Unload Me
-End Sub
+
+    BibTexToSourceXml = xml
+End Function
