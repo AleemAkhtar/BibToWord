@@ -153,5 +153,39 @@ AssertEqual "CleanDoi dx", CleanDoi("http://dx.doi.org/10.1/abc"), "10.1/abc"
 AssertEqual "StripBibValue bare", StripBibValue(" 2020,"), "2020"
 AssertEqual "StripBibValue quotes", StripBibValue("""Title"""), "Title"
 
+' --- Access dates ---
+Const YA = "<b:YearAccessed>"
+Sub AssertDate(text, expected)
+    AssertEqual "AccessedDateXml(" & text & ")", AccessedDateXml(text), expected
+End Sub
+AssertDate "2023-05-12", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed><b:DayAccessed>12</b:DayAccessed>"
+AssertDate "2023-05", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed>"
+AssertDate "2023/11", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>November</b:MonthAccessed>"
+AssertDate "May 2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed>"
+AssertDate "Sept. 2021", "<b:YearAccessed>2021</b:YearAccessed><b:MonthAccessed>September</b:MonthAccessed>"
+AssertDate "12 May 2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed><b:DayAccessed>12</b:DayAccessed>"
+AssertDate "March 3rd, 2022", "<b:YearAccessed>2022</b:YearAccessed><b:MonthAccessed>March</b:MonthAccessed><b:DayAccessed>3</b:DayAccessed>"
+AssertDate "Jan 9, 2020", "<b:YearAccessed>2020</b:YearAccessed><b:MonthAccessed>January</b:MonthAccessed><b:DayAccessed>9</b:DayAccessed>"
+AssertDate "12/05/2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed><b:DayAccessed>12</b:DayAccessed>"
+AssertDate "05/31/2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed><b:DayAccessed>31</b:DayAccessed>"
+AssertDate "05/2023", "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed>"
+AssertDate "2019", "<b:YearAccessed>2019</b:YearAccessed>"
+AssertDate "2023-13", "<b:YearAccessed>2023</b:YearAccessed>"
+AssertDate "sometime", ""
+AssertEqual "AccessedText none", AccessedText("Preprint"), ""
+AssertEqual "AccessedText", AccessedText("Last accessed: 2023-05"), ": 2023-05"
+
+x = Convert("misc_urldate.bib", "w3c2024html")
+AssertContains "urldate", x, "<b:URL>https://html.spec.whatwg.org/</b:URL>"
+AssertContains "urldate", x, "<b:YearAccessed>2024</b:YearAccessed><b:MonthAccessed>March</b:MonthAccessed><b:DayAccessed>15</b:DayAccessed>"
+
+x = Convert("misc_wikipedia.bib", "wiki:bibtex")
+AssertContains "wikipedia note", x, "<b:YearAccessed>2026</b:YearAccessed><b:MonthAccessed>December</b:MonthAccessed><b:DayAccessed>21</b:DayAccessed>"
+
+x = Convert("article_accessed_month.bib", "ng2020month")
+AssertContains "year+month", x, "<b:YearAccessed>2023</b:YearAccessed><b:MonthAccessed>May</b:MonthAccessed>"
+AssertNotContains "year+month", x, "<b:DayAccessed>"
+AssertContains "year+month", x, "<b:Year>2020</b:Year>"
+
 WScript.Echo passCount & " passed, " & failCount & " failed"
 WScript.Quit failCount
