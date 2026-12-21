@@ -8,8 +8,9 @@ This VBA macro facilitates the conversion of BibTeX-formatted references into Mi
 - **Field Extraction:** Extracts essential fields such as title, year, volume, pages, and authors.
 - **Author Handling:** Supports multiple authors, parsing their names into first, middle, and last components.
 - **Word Integration:** Adds the converted sources to the document's bibliography and inserts citations at the current cursor position.
-- **URL, DOI and Access Date:** Reads `url`, `doi`, `howpublished = {\url{...}}`, `urldate` / `accessed` and "Accessed ..." notes, including dates with only a year and month.
+- **URL, DOI and Access Date:** Reads `url`, `doi`, `howpublished = {\url{...}}`, `urldate` / `accessed` and "Accessed ..." notes, keeping only year and month of the access date.
 - **Special Characters and Languages:** Escapes `&`, `<` and `>`, and turns LaTeX accents such as `{\"u}`, `\'e` or `{\ss}` into real letters (German, French, Italian, Spanish, Nordic, Polish, Czech, ...).
+- **Several Entries at Once:** Paste a whole `.bib` file; every entry is added and cited at the cursor, one after another.
 - **Web Sites from a URL:** Paste only a URL to create a web site source with the site name (main domain) as corporate author, the current year and the current month and year as access date.
 
 ## Usage Instructions

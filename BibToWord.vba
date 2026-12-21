@@ -8,7 +8,8 @@
 ' It also reads URL, DOI and the last access date (urldate, accessed, note = {Accessed ...}),
 ' escapes special characters such as & for XML, and turns LaTeX accents ({\"u}, \'e, {\ss}, ...)
 ' into real letters. If the text field holds only a web address, a web site source is created
-' from it (site name, corporate author, current year and access date).
+' from it (site name, corporate author, current year and access date). Several BibTeX entries
+' pasted at once (e.g. a whole .bib file) are all added, each with its own citation.
 ' See CHANGELOG.md for details and tests\Run-Tests.ps1 for the tests.
 '
 ' Current code limitations:
