@@ -67,6 +67,28 @@ if ($Word) {
                 } else {
                     Write-Host "ok   [$($file.Name)] $tag -> $result"
                 }
+
+                # Read the source back from Word: every simple field we generated must be stored as is
+                $stored = $null
+                foreach ($s in $doc.Bibliography.Sources) { if ($s.Tag -eq $tag) { $stored = $s } }
+                $storedXml = [xml]$stored.XML
+                $sm = New-Object Xml.XmlNamespaceManager($storedXml.NameTable)
+                $sm.AddNamespace('b', $ns)
+                foreach ($el in $parsed.Sources.Source.ChildNodes) {
+                    if ($el.LocalName -eq 'Author' -or $el.LocalName -eq 'Tag') { continue }
+                    $node = $storedXml.SelectSingleNode("//b:$($el.LocalName)", $sm)
+                    if ($null -eq $node -or $node.InnerText -ne $el.InnerText) {
+                        Write-Host "FAIL [$($file.Name)] Word did not keep $($el.LocalName) = '$($el.InnerText)' (got '$($node.InnerText)')"
+                        $failed++
+                    }
+                }
+                # Corporate authors and people, if any, must survive too
+                foreach ($p in $parsed.SelectNodes('//*[local-name()="Last" or local-name()="Corporate"]')) {
+                    if ($stored.XML.IndexOf('>' + [Security.SecurityElement]::Escape($p.InnerText) + '<') -lt 0) {
+                        Write-Host "FAIL [$($file.Name)] Word did not keep author '$($p.InnerText)'"
+                        $failed++
+                    }
+                }
             } catch {
                 Write-Host "FAIL [$($file.Name)] Word refused the source: $($_.Exception.Message)"
                 $failed++

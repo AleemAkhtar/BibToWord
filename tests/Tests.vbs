@@ -129,5 +129,29 @@ x = Convert("techreport.bib", "brown2018report")
 AssertContains "techreport", x, "<b:SourceType>Report</b:SourceType>"
 AssertContains "techreport", x, "<b:Institution>MIT</b:Institution>"
 
+' --- URL and DOI ---
+x = Convert("article_url_doi.bib", "garcia2021web")
+AssertContains "url+doi", x, "<b:SourceType>JournalArticle</b:SourceType>"
+AssertContains "url+doi", x, "<b:Title>Measuring the web</b:Title>"
+AssertContains "url+doi", x, "<b:Year>2021</b:Year>"
+AssertContains "url+doi", x, "<b:URL>https://www.example.com/paper?id=42</b:URL>"
+AssertContains "url+doi", x, "<b:DOI>10.1145/3442381.3449792</b:DOI>"
+AssertContains "url+doi", x, "<b:Last>Garcia</b:Last><b:First>Maria</b:First>"
+
+x = Convert("misc_howpublished.bib", "pytorch2023docs")
+AssertContains "howpublished", x, "<b:SourceType>Misc</b:SourceType>"
+AssertContains "howpublished", x, "<b:URL>https://pytorch.org/docs/stable/index.html</b:URL>"
+AssertNotContains "howpublished", x, "\url"
+
+x = Convert("article_doi_only.bib", "chen2022graph")
+AssertContains "doi only", x, "<b:DOI>10.1000/xyz123</b:DOI>"
+AssertContains "doi only", x, "<b:Title>Graph things</b:Title>"
+AssertNotContains "doi only", x, "<b:URL>"
+
+AssertEqual "CleanDoi doi:", CleanDoi("doi:10.1/abc"), "10.1/abc"
+AssertEqual "CleanDoi dx", CleanDoi("http://dx.doi.org/10.1/abc"), "10.1/abc"
+AssertEqual "StripBibValue bare", StripBibValue(" 2020,"), "2020"
+AssertEqual "StripBibValue quotes", StripBibValue("""Title"""), "Title"
+
 WScript.Echo passCount & " passed, " & failCount & " failed"
 WScript.Quit failCount

@@ -44,13 +44,14 @@ Public Function BibTexToSourceXml(ByVal strXml As String, ByRef bibTag As String
     Dim strLine() As String
 
     ' Split the XML content by line breaks into an array
-    strLine = Split(strXml, vbCrLf)
+    ' (accept Windows, Unix and old Mac line breaks alike)
+    strLine = Split(Replace(Replace(strXml, vbCrLf, vbLf), vbCr, vbLf), vbLf)
 
     ' Extract the BibTeX type (e.g., @book, @article) and tag from the first line
     Dim category() As String
     category = Split(strLine(0), "{")
     Dim bibType As String
-    bibType = category(0)
+    bibType = LCase(Trim(category(0))) ' @Article, @ARTICLE and @article are the same type
     bibTag = category(1)
     Dim key As String
     Dim value As String
@@ -60,19 +61,19 @@ Public Function BibTexToSourceXml(ByVal strXml As String, ByRef bibTag As String
     xml = "<b:Source>"
     
     ' Remove the closing curly brace from the bibTag and add it to XML
-    bibTag = Left(bibTag, Len(bibTag) - 1)
+    bibTag = Trim(Left(bibTag, Len(bibTag) - 1))
     xml = xml & "<b:Tag>" & Trim(bibTag) & "</b:Tag>"
     
     ' Map BibTeX types to corresponding source types in XML
     If (bibType = "@inproceedings") Then
         xml = xml & "<b:SourceType>ConferenceProceedings</b:SourceType>"
-    ElseIf (bibType = "@Book" Or bibType = "@book") Then
+    ElseIf (bibType = "@book") Then
         xml = xml & "<b:SourceType>BookSection</b:SourceType>"
     ElseIf (bibType = "@article") Then
         xml = xml & "<b:SourceType>JournalArticle</b:SourceType>"
     ElseIf (bibType = "@misc") Then
         xml = xml & "<b:SourceType>Misc</b:SourceType>"
-    ElseIf (bibType = "@TechReport") Then
+    ElseIf (bibType = "@techreport") Then
         xml = xml & "<b:SourceType>Report</b:SourceType>"
     Else
         xml = xml & "<b:SourceType>Misc</b:SourceType>"
@@ -89,17 +90,25 @@ Public Function BibTexToSourceXml(ByVal strXml As String, ByRef bibTag As String
             line = Left(line, Len(line) - 1)
         End If
         
-        ' Split each line into a key-value pair using '='
-        category = Split(line, "=")
-        
+        ' Split each line into a key-value pair at the first '=' only:
+        ' values such as URLs can contain '=' themselves
+        Dim equalsAt As Long
+        equalsAt = InStr(line, "=")
+
         ' Check if we have a valid key-value pair
-        If (UBound(category) - LBound(category) + 1 = 2) Then
-            key = LCase(Trim(category(0))) ' Convert the key to lowercase
-            value = Trim(category(1)) ' Extract the value and trim whitespace
-            value = Mid(value, 2, Len(category(1)) - 2) ' Remove quotes from the value
-            
+        If (equalsAt > 1) Then
+            key = LCase(Trim(Left(line, equalsAt - 1))) ' Convert the key to lowercase
+            value = StripBibValue(Mid(line, equalsAt + 1)) ' Remove braces or quotes around the value
+
             ' Map BibTeX keys to corresponding XML fields
-            If (key = "title") Then
+            If (key = "url") Then
+                xml = xml & ("<b:URL>" & value & "</b:URL>")
+            ElseIf (key = "howpublished" And InStr(value, "\url{") > 0) Then
+                ' Web sources often give their link as howpublished = {\url{...}}
+                xml = xml & ("<b:URL>" & ExtractLatexUrl(value) & "</b:URL>")
+            ElseIf (key = "doi") Then
+                xml = xml & ("<b:DOI>" & CleanDoi(value) & "</b:DOI>")
+            ElseIf (key = "title") Then
                 xml = xml & ("<b:Title>" & value & "</b:Title>")
             ElseIf (key = "year") Then
                 xml = xml & ("<b:Year>" & value & "</b:Year>")
@@ -162,4 +171,51 @@ Public Function BibTexToSourceXml(ByVal strXml As String, ByRef bibTag As String
     xml = xml & ("</b:Source>")
 
     BibTexToSourceXml = xml
+End Function
+
+
+' Removes the trailing comma and the braces or quotes around a BibTeX field value:
+' {Some title} -> Some title, "Some title" -> Some title, 2020 -> 2020
+Private Function StripBibValue(ByVal value As String) As String
+    value = Trim(value)
+    If (Right(value, 1) = ",") Then value = Trim(Left(value, Len(value) - 1))
+    If (Len(value) >= 2) Then
+        If (Left(value, 1) = "{" And Right(value, 1) = "}") Or _
+           (Left(value, 1) = """" And Right(value, 1) = """") Then
+            value = Mid(value, 2, Len(value) - 2)
+        End If
+    End If
+    StripBibValue = Trim(value)
+End Function
+
+
+' Returns the link inside \url{...}, e.g. from howpublished = {\url{https://example.com}}
+Private Function ExtractLatexUrl(ByVal value As String) As String
+    Dim startAt As Long
+    Dim endAt As Long
+    startAt = InStr(value, "\url{")
+    If (startAt = 0) Then
+        ExtractLatexUrl = Trim(value)
+        Exit Function
+    End If
+    startAt = startAt + Len("\url{")
+    endAt = InStr(startAt, value, "}")
+    If (endAt = 0) Then endAt = Len(value) + 1
+    ExtractLatexUrl = Trim(Mid(value, startAt, endAt - startAt))
+End Function
+
+
+' Word expects a bare DOI (10.xxxx/...), so drop resolver prefixes such as https://doi.org/ or doi:
+Private Function CleanDoi(ByVal value As String) As String
+    Dim prefixes As Variant
+    Dim prefix As Variant
+    value = Trim(value)
+    prefixes = Array("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/", "doi:")
+    For Each prefix In prefixes
+        If (LCase(Left(value, Len(prefix))) = prefix) Then
+            value = Trim(Mid(value, Len(prefix) + 1))
+            Exit For
+        End If
+    Next
+    CleanDoi = value
 End Function
