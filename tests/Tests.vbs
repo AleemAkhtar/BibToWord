@@ -206,5 +206,76 @@ AssertContains "wikipedia url", x, "<b:URL>https://en.wikipedia.org/w/index.php?
 
 AssertEqual "XmlEscape", XmlEscape("a & b < c > d"), "a &amp; b &lt; c &gt; d"
 
+' --- LaTeX accents and other languages ---
+' U("M\u00fcller") -> Müller, so expected values can be written in plain ASCII here
+Function U(s)
+    Dim r, i
+    r = ""
+    i = 1
+    Do While i <= Len(s)
+        If Mid(s, i, 2) = "\u" Then
+            r = r & ChrW(CLng("&H" & Mid(s, i + 2, 4)))
+            i = i + 6
+        Else
+            r = r & Mid(s, i, 1)
+            i = i + 1
+        End If
+    Loop
+    U = r
+End Function
+
+x = Convert("article_german.bib", "mueller2019groesse")
+AssertContains "german", x, U("<b:Title>\u00dcber die Gr\u00f6\u00dfe von B\u00e4umen</b:Title>")
+AssertContains "german", x, U("<b:Last>M\u00fcller</b:Last><b:First>J\u00f6rg</b:First>")
+AssertContains "german", x, U("<b:Last>Stra\u00dfer</b:Last><b:First>Hans-Peter</b:First>")
+AssertContains "german", x, U("<b:Last>Schr\u00f6der</b:Last><b:First>Gerhard</b:First>")
+AssertContains "german", x, U("<b:JournalName>Zeitschrift f\u00fcr Informatik</b:JournalName>")
+AssertContains "german", x, U("<b:Pages>45\u201367</b:Pages>")
+AssertNotContains "german", x, "\"
+AssertNotContains "german", x, "{"
+
+x = Convert("inproceedings_french_italian.bib", "francois2018ete")
+AssertContains "french", x, U("<b:Title>L'\u00e9t\u00e9 \u00e0 Montr\u00e9al: na\u00efve approaches</b:Title>")
+AssertContains "french", x, U("<b:Last>Fran\u00e7ois</b:Last><b:First>Ren\u00e9</b:First>")
+AssertContains "french", x, U("<b:Last>Ga\u00e8tan</b:Last><b:First>\u00c9lodie</b:First>")
+AssertContains "italian", x, U("<b:Last>Nicol\u00f2</b:Last><b:First>Lucia</b:First>")
+AssertContains "italian", x, U("<b:Publisher>Universit\u00e0 di Bologna</b:Publisher>")
+AssertContains "french", x, U("<b:ConferenceName>Actes de la Conf\u00e9rence</b:ConferenceName>")
+
+x = Convert("misc_european.bib", "nunez2020mix")
+AssertContains "european", x, U("<b:Title>Ca\u00e7a, Emphasis \u2014 bold and Bj\u00f8rn's \u201cquotes\u201d</b:Title>")
+AssertContains "spanish", x, U("<b:Last>Nu\u00f1ez</b:Last><b:First>Jos\u00e9</b:First>")
+AssertContains "danish", x, U("<b:Last>\u00d8stergaard</b:Last><b:First>S\u00f8ren</b:First>")
+AssertContains "polish", x, U("<b:Last>\u0141ukasiewicz</b:Last><b:First>Pawe\u0142</b:First>")
+AssertContains "czech", x, U("<b:Last>Dvo\u0159\u00e1k</b:Last><b:First>Anton\u00edn</b:First>")
+AssertContains "hungarian", x, U("<b:Last>Erd\u0151s</b:Last><b:First>P\u00e1l</b:First>")
+
+x = Convert("article_unicode.bib", "mueller2021utf")
+AssertContains "unicode as is", x, U("<b:Title>Gr\u00f6\u00dfe und \u00dcbermut</b:Title>")
+AssertContains "unicode as is", x, U("<b:Last>M\u00fcller</b:Last><b:First>J\u00f6rg</b:First>")
+AssertContains "unicode as is", x, U("<b:JournalName>Caf\u00e9 Soci\u00e9t\u00e9</b:JournalName>")
+
+x = Convert("misc_corporate.bib", "who2021report")
+AssertContains "corporate", x, "<b:Author><b:Author><b:Corporate>World Health Organization</b:Corporate></b:Author></b:Author>"
+AssertNotContains "corporate", x, "<b:NameList>"
+
+x = Convert("misc_corporate_mixed.bib", "jj2020mixed")
+AssertContains "corporate mixed", x, "<b:Person><b:Last>Smith</b:Last><b:First>John</b:First></b:Person><b:Person><b:Last>Johnson and Johnson</b:Last></b:Person>"
+
+x = Convert("misc_wikipedia.bib", "wiki:bibtex")
+AssertContains "wikipedia", x, "<b:Corporate>Wikipedia contributors</b:Corporate>"
+AssertContains "wikipedia", x, U("<b:Title>BibTeX \u2014 Wikipedia, The Free Encyclopedia</b:Title>")
+
+x = Convert("article.bib", "smith2020deep")
+AssertContains "article pages", x, U("<b:Pages>45\u201367</b:Pages>")
+
+AssertEqual "LatexToText umlauts", LatexToText("{\""a}\""o\""{u}{\""{A}}"), U("\u00e4\u00f6\u00fc\u00c4")
+AssertEqual "LatexToText ss space", LatexToText("Stra\ss e"), U("Stra\u00dfe")
+AssertEqual "LatexToText cedilla space", LatexToText("Fran\c cois"), U("Fran\u00e7ois")
+AssertEqual "LatexToText dotless i", LatexToText("\'\i"), U("\u00ed")
+AssertEqual "LatexToText combining fallback", LatexToText("\~{e}"), U("e\u0303")
+AssertEqual "LatexToText unknown command", LatexToText("\LaTeX{} rocks"), "LaTeX rocks"
+AssertEqual "LatexToText escapes", LatexToText("50\% \& \_x \{y\}"), "50% & _x {y}"
+
 WScript.Echo passCount & " passed, " & failCount & " failed"
 WScript.Quit failCount

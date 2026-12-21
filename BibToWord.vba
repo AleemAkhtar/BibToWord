@@ -109,7 +109,10 @@ Public Function BibTexToSourceXml(ByVal strXml As String, ByRef bibTag As String
 
             ' Make the value safe for XML: \& becomes &, and & < > are escaped as &amp; &lt; &gt;.
             ' Links are kept as they are apart from that; other text is converted from LaTeX.
-            If (key = "url" Or key = "doi") Then
+            ' Authors are converted name by name in AuthorXml, as braces there mark corporate authors.
+            If (key = "author") Then
+                ' left as it is
+            ElseIf (key = "url" Or key = "doi") Then
                 value = XmlEscape(LatexSpecialChars(value))
             Else
                 value = XmlEscape(LatexToText(value))
@@ -156,38 +159,7 @@ Public Function BibTexToSourceXml(ByVal strXml As String, ByRef bibTag As String
             ElseIf (key = "institution") Then
                 xml = xml & ("<b:Institution>" & value & "</b:Institution>")
             ElseIf (key = "author") Then
-                ' For author, split multiple authors and create name list
-                xml = xml & ("<b:Author><b:Author><b:NameList>")
-                Dim nameList As String
-                nameList = ""
-                Dim fullname() As String
-                Dim authors() As String
-                authors = Split(value, " and ") ' Split multiple authors
-                
-                ' Process each author's name (last, first, middle)
-                For Each Author In authors
-                    Author = Trim(Author)
-                    fullname = Split(Author, ", ")
-                    nameList = nameList & "<b:Person>"
-                    nameList = nameList & "<b:Last>" & fullname(0) & "</b:Last>"
-                    
-                    ' If the author has both first and last names, split and add them
-                    If (UBound(fullname) - LBound(fullname) + 1 = 2) Then
-                        Dim givenNames() As String
-                        givenNames = Split(fullname(1), " ")
-                        If (UBound(givenNames) - LBound(givenNames) + 1 = 1) Then
-                            nameList = nameList & "<b:First>" & givenNames(0) & "</b:First>"
-                        Else
-                            nameList = nameList & "<b:First>" & givenNames(0) & "</b:First>"
-                            nameList = nameList & "<b:Middle>" & givenNames(1) & "</b:Middle>"
-                        End If
-                    End If
-                    
-                    nameList = nameList & "</b:Person>" & vbCrLf ' End the person block
-                Next
-                
-                xml = xml & (nameList) ' Add the name list to XML
-                xml = xml & ("</b:NameList></b:Author></b:Author>") ' Close author block
+                xml = xml & AuthorXml(value)
             End If
         End If
     Next
@@ -407,7 +379,357 @@ Private Function LatexSpecialChars(ByVal value As String) As String
 End Function
 
 
-' Converts a LaTeX-formatted BibTeX value into plain text for Word
+' Converts a LaTeX-formatted BibTeX value into plain text for Word:
+'   accents and letters   {\"u} \"{u} \'e \`a \^o \~n \c{c} \v{s} \H{o} \k{a} \={o} \.{z} \r{a}
+'                         {\ss} {\o} {\ae} {\oe} {\aa} {\l} {\i}  ->  the matching Unicode letters
+'   escaped characters    \& \% \_ \# \$ \{ \}  ->  & % _ # $ { }
+'   formatting            \emph{x} \textbf{x} \textit{x} -> x, protective braces {AI} -> AI
+'   dashes and quotes     --  ---  ``  ''  ~  ->  en dash, em dash, curly quotes, space
+' Letters that are already Unicode (typed directly, not as LaTeX) are left as they are.
 Private Function LatexToText(ByVal value As String) As String
-    LatexToText = LatexSpecialChars(value)
+    Dim result As String
+    Dim i As Long
+    Dim c As String
+    Dim nextChar As String
+    Dim command As String
+    Dim letter As String
+
+    result = ""
+    i = 1
+    Do While i <= Len(value)
+        c = Mid(value, i, 1)
+        If (c = "\" And i < Len(value)) Then
+            nextChar = Mid(value, i + 1, 1)
+            If (InStr("""'`^~=.", nextChar) > 0) Then
+                ' Accent written as a symbol: \"u \'{e} \^o
+                i = i + 2
+                letter = ReadAccentLetter(value, i)
+                result = result & AccentedLetter(nextChar, letter)
+            ElseIf (IsAsciiLetter(nextChar)) Then
+                ' Command written as a word: \c{c} \ss \emph{...}
+                i = i + 1
+                command = ""
+                Do While i <= Len(value)
+                    If (Not IsAsciiLetter(Mid(value, i, 1))) Then Exit Do
+                    command = command & Mid(value, i, 1)
+                    i = i + 1
+                Loop
+                If (InStr("|c|v|u|H|k|r|d|b|", "|" & command & "|") > 0) Then
+                    ' Accent written as a letter: \c{c} \c c \v{s} \H{o}
+                    i = SkipSpaces(value, i)
+                    letter = ReadAccentLetter(value, i)
+                    result = result & AccentedLetter(command, letter)
+                ElseIf (SpecialLetter(command) <> "") Then
+                    ' \ss \o \ae ...; as in LaTeX, the space that ends the command is not part of the text
+                    result = result & SpecialLetter(command)
+                    i = SkipSpaces(value, i)
+                ElseIf (InStr("|emph|textit|textbf|textsc|texttt|textrm|textsf|textsl|textup|textnormal|" & _
+                              "mathrm|mathit|mathbf|text|mbox|url|", "|" & command & "|") > 0) Then
+                    ' Formatting: keep only the argument (its braces are dropped below)
+                Else
+                    ' Unknown command such as \LaTeX: keep its name
+                    result = result & command
+                End If
+            Else
+                ' Escaped character: \& \% \_ \# \$ \{ \}; \- is a hyphenation hint; \\ \, and "\ " are spaces
+                If (nextChar = "\" Or nextChar = "," Or nextChar = " ") Then
+                    result = result & " "
+                ElseIf (nextChar <> "-") Then
+                    result = result & nextChar
+                End If
+                i = i + 2
+            End If
+        ElseIf (c = "{" Or c = "}") Then
+            ' Braces only protect capitals or group text in BibTeX
+            i = i + 1
+        ElseIf (c = "~") Then
+            ' Non-breaking space
+            result = result & " "
+            i = i + 1
+        Else
+            result = result & c
+            i = i + 1
+        End If
+    Loop
+
+    result = Replace(result, "---", ChrW(&H2014))
+    result = Replace(result, "--", ChrW(&H2013))
+    result = Replace(result, "``", ChrW(&H201C))
+    result = Replace(result, "''", ChrW(&H201D))
+    LatexToText = result
+End Function
+
+
+Private Function IsAsciiLetter(ByVal c As String) As Boolean
+    IsAsciiLetter = (Len(c) = 1 And InStr(1, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", c, vbBinaryCompare) > 0)
+End Function
+
+
+Private Function SkipSpaces(ByVal value As String, ByVal i As Long) As Long
+    Do While i <= Len(value)
+        If (Mid(value, i, 1) <> " ") Then Exit Do
+        i = i + 1
+    Loop
+    SkipSpaces = i
+End Function
+
+
+' Reads the letter an accent applies to, starting at position i, and moves i past it:
+' a, {a}, \i, {\i} (dotless i, as in \'{\i}) or {} (no letter)
+Private Function ReadAccentLetter(ByVal value As String, ByRef i As Long) As String
+    Dim c As String
+    Dim depth As Long
+    Dim inner As String
+
+    ReadAccentLetter = ""
+    If (i > Len(value)) Then Exit Function
+    c = Mid(value, i, 1)
+    If (c = "{") Then
+        depth = 1
+        i = i + 1
+        inner = ""
+        Do While i <= Len(value)
+            c = Mid(value, i, 1)
+            If (c = "{") Then depth = depth + 1
+            If (c = "}") Then depth = depth - 1
+            i = i + 1
+            If (depth = 0) Then Exit Do
+            inner = inner & c
+        Loop
+    ElseIf (c = "\") Then
+        inner = Mid(value, i, 2)
+        i = i + 2
+    Else
+        inner = c
+        i = i + 1
+    End If
+    inner = Replace(Replace(inner, "\i", "i"), "\j", "j")
+    inner = Replace(Replace(inner, "{", ""), "}", "")
+    ReadAccentLetter = Trim(inner)
+End Function
+
+
+' Returns the letter with the accent: the precomposed Unicode letter (u-umlaut, e-acute, ...) when there is one,
+' otherwise the letter followed by the combining accent mark.
+Private Function AccentedLetter(ByVal accent As String, ByVal letter As String) As String
+    Dim bases As String
+    Dim codes As Variant
+    Dim combining As Long
+    Dim position As Long
+
+    Select Case accent
+        Case """" ' umlaut / diaeresis
+            bases = "AEIOUYaeiouy"
+            codes = Array(&HC4, &HCB, &HCF, &HD6, &HDC, &H178, &HE4, &HEB, &HEF, &HF6, &HFC, &HFF)
+            combining = &H308
+        Case "'" ' acute
+            bases = "AEIOUYaeiouyCcNnSsZzLlRr"
+            codes = Array(&HC1, &HC9, &HCD, &HD3, &HDA, &HDD, &HE1, &HE9, &HED, &HF3, &HFA, &HFD, _
+                          &H106, &H107, &H143, &H144, &H15A, &H15B, &H179, &H17A, &H139, &H13A, &H154, &H155)
+            combining = &H301
+        Case "`" ' grave
+            bases = "AEIOUaeiou"
+            codes = Array(&HC0, &HC8, &HCC, &HD2, &HD9, &HE0, &HE8, &HEC, &HF2, &HF9)
+            combining = &H300
+        Case "^" ' circumflex
+            bases = "AEIOUaeiou"
+            codes = Array(&HC2, &HCA, &HCE, &HD4, &HDB, &HE2, &HEA, &HEE, &HF4, &HFB)
+            combining = &H302
+        Case "~" ' tilde
+            bases = "ANOano"
+            codes = Array(&HC3, &HD1, &HD5, &HE3, &HF1, &HF5)
+            combining = &H303
+        Case "c" ' cedilla
+            bases = "CcSsTt"
+            codes = Array(&HC7, &HE7, &H15E, &H15F, &H162, &H163)
+            combining = &H327
+        Case "v" ' caron / hacek
+            bases = "CcDdEeNnRrSsTtZz"
+            codes = Array(&H10C, &H10D, &H10E, &H10F, &H11A, &H11B, &H147, &H148, _
+                          &H158, &H159, &H160, &H161, &H164, &H165, &H17D, &H17E)
+            combining = &H30C
+        Case "u" ' breve
+            bases = "AaGg"
+            codes = Array(&H102, &H103, &H11E, &H11F)
+            combining = &H306
+        Case "=" ' macron
+            bases = "AaEeIiOoUu"
+            codes = Array(&H100, &H101, &H112, &H113, &H12A, &H12B, &H14C, &H14D, &H16A, &H16B)
+            combining = &H304
+        Case "." ' dot above
+            bases = "ZzIEeCcGg"
+            codes = Array(&H17B, &H17C, &H130, &H116, &H117, &H10A, &H10B, &H120, &H121)
+            combining = &H307
+        Case "H" ' double acute
+            bases = "OoUu"
+            codes = Array(&H150, &H151, &H170, &H171)
+            combining = &H30B
+        Case "k" ' ogonek
+            bases = "AaEeIiUu"
+            codes = Array(&H104, &H105, &H118, &H119, &H12E, &H12F, &H172, &H173)
+            combining = &H328
+        Case "r" ' ring
+            bases = "AaUu"
+            codes = Array(&HC5, &HE5, &H16E, &H16F)
+            combining = &H30A
+        Case "d" ' dot below
+            bases = ""
+            combining = &H323
+        Case "b" ' bar below
+            bases = ""
+            combining = &H331
+        Case Else
+            AccentedLetter = letter
+            Exit Function
+    End Select
+
+    If (Len(letter) <> 1) Then
+        AccentedLetter = letter
+        Exit Function
+    End If
+    position = 0
+    If (bases <> "") Then position = InStr(1, bases, letter, vbBinaryCompare)
+    If (position > 0) Then
+        AccentedLetter = ChrW(codes(position - 1))
+    Else
+        AccentedLetter = letter & ChrW(combining)
+    End If
+End Function
+
+
+' Letters LaTeX writes as commands: \ss (sharp s), \o (o with stroke), \ae, ...; "" if the command is not one
+Private Function SpecialLetter(ByVal command As String) As String
+    Dim code As Long
+    Select Case command
+        Case "ss": code = &HDF
+        Case "o": code = &HF8
+        Case "O": code = &HD8
+        Case "ae": code = &HE6
+        Case "AE": code = &HC6
+        Case "oe": code = &H153
+        Case "OE": code = &H152
+        Case "aa": code = &HE5
+        Case "AA": code = &HC5
+        Case "l": code = &H142
+        Case "L": code = &H141
+        Case "i": code = &H131
+        Case "j": code = &H237
+        Case "dh": code = &HF0
+        Case "DH": code = &HD0
+        Case "th": code = &HFE
+        Case "TH": code = &HDE
+        Case "ng": code = &H14B
+        Case "NG": code = &H14A
+        Case "dj": code = &H111
+        Case "DJ": code = &H110
+        Case "textendash": code = &H2013
+        Case "textemdash": code = &H2014
+        Case Else: code = 0
+    End Select
+    If (code = 0) Then
+        SpecialLetter = ""
+    Else
+        SpecialLetter = ChrW(code)
+    End If
+End Function
+
+
+' Builds Word's author XML from a BibTeX author field ("Last, First Middle and Last, First ...").
+' An author wrapped in braces, such as {Wikipedia contributors} or {World Health Organization},
+' is an organisation: alone it becomes Word's corporate author, among people it is kept whole.
+Private Function AuthorXml(ByVal value As String) As String
+    Dim authors As Variant
+    Dim author As Variant
+    Dim nameParts() As String
+    Dim givenNames() As String
+    Dim nameList As String
+    Dim name As String
+    Dim given As String
+    Dim middle As String
+    Dim i As Long
+
+    authors = SplitAuthors(value)
+    If (UBound(authors) = 0) Then
+        If (IsCorporateName(authors(0))) Then
+            AuthorXml = "<b:Author><b:Author><b:Corporate>" & XmlEscape(Trim(LatexToText(authors(0)))) & _
+                        "</b:Corporate></b:Author></b:Author>"
+            Exit Function
+        End If
+    End If
+
+    nameList = ""
+    For Each author In authors
+        name = Trim(LatexToText(author))
+        Do While InStr(name, "  ") > 0
+            name = Replace(name, "  ", " ")
+        Loop
+        If (name = "") Then
+            ' skip empty names, e.g. from a trailing "and"
+        ElseIf (IsCorporateName(author)) Then
+            nameList = nameList & "<b:Person><b:Last>" & XmlEscape(name) & "</b:Last></b:Person>"
+        Else
+            ' "Last, First Middle" or "Last, Jr, First Middle"
+            nameParts = Split(name, ",")
+            nameList = nameList & "<b:Person><b:Last>" & XmlEscape(Trim(nameParts(0))) & "</b:Last>"
+            given = ""
+            If (UBound(nameParts) >= 1) Then given = Trim(nameParts(UBound(nameParts)))
+            If (given <> "") Then
+                givenNames = Split(given, " ")
+                nameList = nameList & "<b:First>" & XmlEscape(givenNames(0)) & "</b:First>"
+                middle = ""
+                For i = 1 To UBound(givenNames)
+                    middle = middle & " " & givenNames(i)
+                Next
+                If (Trim(middle) <> "") Then nameList = nameList & "<b:Middle>" & XmlEscape(Trim(middle)) & "</b:Middle>"
+            End If
+            nameList = nameList & "</b:Person>"
+        End If
+    Next
+    AuthorXml = "<b:Author><b:Author><b:NameList>" & nameList & "</b:NameList></b:Author></b:Author>"
+End Function
+
+
+' Splits an author field at " and " outside braces, so {Johnson and Johnson} stays one author
+Private Function SplitAuthors(ByVal value As String) As Variant
+    Dim depth As Long
+    Dim i As Long
+    Dim c As String
+    Dim marked As String
+
+    depth = 0
+    marked = ""
+    i = 1
+    Do While i <= Len(value)
+        c = Mid(value, i, 1)
+        If (c = "{") Then depth = depth + 1
+        If (c = "}") Then depth = depth - 1
+        If (depth = 0 And LCase(Mid(value, i, 5)) = " and ") Then
+            marked = marked & vbLf
+            i = i + 5
+        Else
+            marked = marked & c
+            i = i + 1
+        End If
+    Loop
+    SplitAuthors = Split(marked, vbLf)
+End Function
+
+
+' True when the whole name is wrapped in one pair of braces: {World Health Organization}
+Private Function IsCorporateName(ByVal author As String) As Boolean
+    Dim depth As Long
+    Dim i As Long
+    Dim c As String
+
+    IsCorporateName = False
+    author = Trim(author)
+    If (Left(author, 1) <> "{" Or Right(author, 1) <> "}") Then Exit Function
+    depth = 0
+    For i = 1 To Len(author)
+        c = Mid(author, i, 1)
+        If (c = "{") Then depth = depth + 1
+        If (c = "}") Then depth = depth - 1
+        If (depth = 0 And i < Len(author)) Then Exit Function
+    Next
+    IsCorporateName = True
 End Function
