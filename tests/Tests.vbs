@@ -331,5 +331,19 @@ AssertEqual "IsWebAddress text", IsWebAddress("hello world"), False
 AssertEqual "IsWebAddress word", IsWebAddress("hello"), False
 AssertEqual "IsWebAddress http", IsWebAddress("HTTP://x.org"), True
 
+' --- Year must be a real 4-digit year ---
+x = Convert("misc_no_date.bib", "doe_nd_guide")
+AssertNotContains "n.d.", x, "<b:Year>"
+AssertContains "n.d.", x, "<b:Title>A guide without a date</b:Title>"
+x = Convert("misc_nda.bib", "roe_nda_notes")
+AssertNotContains "n.d.a", x, "<b:Year>"
+AssertEqual "IsFourDigitYear 2021", IsFourDigitYear("2021"), True
+AssertEqual "IsFourDigitYear spaces", IsFourDigitYear(" 1999 "), True
+AssertEqual "IsFourDigitYear n.d.", IsFourDigitYear("n.d."), False
+AssertEqual "IsFourDigitYear 2020a", IsFourDigitYear("2020a"), False
+AssertEqual "IsFourDigitYear 1e10", IsFourDigitYear("1e10"), False
+AssertEqual "IsFourDigitYear 99", IsFourDigitYear("99"), False
+AssertEqual "IsFourDigitYear empty", IsFourDigitYear(""), False
+
 WScript.Echo passCount & " passed, " & failCount & " failed"
 WScript.Quit failCount

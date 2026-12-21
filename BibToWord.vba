@@ -165,7 +165,9 @@ Public Function BibTexToSourceXml(ByVal strXml As String, ByRef bibTag As String
             ElseIf (key = "title") Then
                 xml = xml & ("<b:Title>" & value & "</b:Title>")
             ElseIf (key = "year") Then
-                xml = xml & ("<b:Year>" & value & "</b:Year>")
+                ' Only a real year (4 digits); "n.d.", "n.d.a", "in press" etc. are left out so Word
+                ' shows its own text for a missing year
+                If (IsFourDigitYear(value)) Then xml = xml & ("<b:Year>" & value & "</b:Year>")
             ElseIf (key = "volume") Then
                 xml = xml & ("<b:Volume>" & value & "</b:Volume>")
             ElseIf (key = "booktitle" And bibType = "@inproceedings") Then
@@ -921,4 +923,17 @@ Private Function XmlElementText(ByVal xml As String, ByVal name As String) As St
     endAt = InStr(startAt, xml, "</b:" & name & ">")
     If (endAt = 0) Then Exit Function
     XmlElementText = Mid(xml, startAt, endAt - startAt)
+End Function
+
+
+' True only for a year written as exactly four digits, such as 2021
+Private Function IsFourDigitYear(ByVal value As String) As Boolean
+    Dim i As Long
+    value = Trim(value)
+    IsFourDigitYear = False
+    If (Len(value) <> 4) Then Exit Function
+    For i = 1 To 4
+        If (InStr("0123456789", Mid(value, i, 1)) = 0) Then Exit Function
+    Next
+    IsFourDigitYear = True
 End Function
